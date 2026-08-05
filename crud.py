@@ -1,108 +1,98 @@
 from sqlalchemy.orm import Session
-from sqlalchemy import func
-from models.user import User
-from models.project import Project
-from models.task import Task
-
-from schemas.user_schema import UserCreate
-from schemas.project_schema import ProjectCreate
-from schemas.task_schema import TaskCreate
+import models
+import schemas
 
 
-def create_user(db: Session, user: UserCreate):
-    new_user = User(
+# ---------------- USERS ----------------
+
+def create_user(db: Session, user: schemas.UserCreate):
+    db_user = models.User(
         name=user.name,
         email=user.email
     )
-    db.add(new_user)
+    db.add(db_user)
     db.commit()
-    db.refresh(new_user)
-    return new_user
+    db.refresh(db_user)
+    return db_user
 
 
 def get_users(db: Session):
-    return db.query(User).all()
-
-def get_users(db: Session):
-    return db.query(User).all()
+    return db.query(models.User).all()
 
 
-# 👇 YAHAN se (line 26)
-def create_project(db: Session, project: ProjectCreate):
-    new_project = Project(
+# ---------------- PROJECTS ----------------
+
+def create_project(db: Session, project: schemas.ProjectCreate):
+    db_project = models.Project(
         name=project.name,
         owner_id=project.owner_id
     )
-    db.add(new_project)
+    db.add(db_project)
     db.commit()
-    db.refresh(new_project)
-    return new_project
+    db.refresh(db_project)
+    return db_project
 
 
 def get_projects(db: Session):
-    return db.query(Project).all()
+    return db.query(models.Project).all()
 
-def create_task(db: Session, task: TaskCreate):
-    new_task = Task(
+
+# ---------------- TASKS ----------------
+
+def create_task(db: Session, task: schemas.TaskCreate):
+    db_task = models.Task(
         title=task.title,
         description=task.description,
         priority=task.priority,
+        status=task.status,
         due_date=task.due_date,
         project_id=task.project_id
     )
-    db.add(new_task)
+
+    db.add(db_task)
     db.commit()
-    db.refresh(new_task)
-    return new_task
+    db.refresh(db_task)
+
+    return db_task
+
+
 def get_tasks(db: Session):
-    return db.query(Task).all()
+    return db.query(models.Task).all()
 
 
 def get_task(db: Session, task_id: int):
-    return db.query(Task).filter(Task.id == task_id).first()
+    return db.query(models.Task).filter(
+        models.Task.id == task_id
+    ).first()
 
-def update_task(db: Session, task_id: int, task: TaskCreate):
-    existing_task = db.query(Task).filter(Task.id == task_id).first()
+# ---------------- UPDATE TASK ----------------
 
-    if existing_task:
-        existing_task.title = task.title
-        existing_task.description = task.description
-        existing_task.priority = task.priority
-        existing_task.due_date = task.due_date
-        existing_task.project_id = task.project_id
+def update_task(db: Session, task_id: int, task: schemas.TaskUpdate):
+    db_task = get_task(db, task_id)
 
-        db.commit()
-        db.refresh(existing_task)
+    if not db_task:
+        return None
 
-    return existing_task
- 
+    update_data = task.model_dump(exclude_unset=True)
+
+    for key, value in update_data.items():
+        setattr(db_task, key, value)
+
+    db.commit()
+    db.refresh(db_task)
+
+    return db_task
+
+
+# ---------------- DELETE TASK ----------------
+
 def delete_task(db: Session, task_id: int):
-    task = db.query(Task).filter(Task.id == task_id).first()
+    db_task = get_task(db, task_id)
 
-    if task:
-        db.delete(task)
-        db.commit()
+    if not db_task:
+        return None
 
-    return task
+    db.delete(db_task)
+    db.commit()
 
-
-def get_project_stats(db: Session):
-    stats = (
-        db.query(
-            Project.id,
-            Project.name,
-            func.count(Task.id).label("task_count")
-        )
-        .outerjoin(Task, Project.id == Task.project_id)
-        .group_by(Project.id, Project.name)
-        .all()
-    )
-
-    return [
-        {
-            "id": row.id,
-            "name": row.name,
-            "task_count": row.task_count
-        }
-        for row in stats
-    ]
+    return db_task
